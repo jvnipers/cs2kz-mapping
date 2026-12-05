@@ -18,7 +18,7 @@ if __name__ == '__main__':
     
     cs2 = os.path.join(path, 'game', 'bin', 'win64', 'cs2.exe')
     print(f"Launching CS2 dedicated server from '{cs2}'...")
-    process = subprocess.Popen([cs2, '-dedicated', '+map de_dust2', '-insecure'])
+    process = subprocess.Popen([cs2, '-dedicated', '+map de_nuke' ,'+sv_cheats 1' , '-insecure'])
 
     time.sleep(1)
 
