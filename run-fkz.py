@@ -29,6 +29,7 @@ PLUGINS = {
     "whitelist": "mm-cs2whitelist",
     "fkz-api": "mm-fkz-api",
     "dressup": "cs2dressup",
+    "logging": "cs2logging",
 }
 # The whitelist kicks a host who isn't on it, so it's opt-in.
 DEFAULT_PLUGINS = ["admin", "menus", "rtv", "fkz-api", "dressup"]
@@ -111,16 +112,21 @@ def sync_mm_utils(repos, repo):
 
 def build(repo):
     build_dir = os.path.join(repo, "build")
+    os.makedirs(build_dir, exist_ok=True)
+    # cs2menus builds its test consumer with it, the other plugins ignore it.
+    env = dict(os.environ, CS2MENUS_BUILD_EXAMPLES="1")
+    # Every time, as make build does: an older configure wouldn't have picked up the variable.
+    vars_file = os.path.join(build_dir, ".ambuild2", "vars")
+    started = time.time()
+    subprocess.run(
+        [sys.executable, os.path.join("..", "configure.py"), "--enable-optimize"],
+        cwd=build_dir,
+        env=env,
+    )
     # configure.py exits 0 even when it fails, so check for its output instead.
-    if not os.path.isfile(os.path.join(build_dir, ".ambuild2", "vars")):
-        os.makedirs(build_dir, exist_ok=True)
-        subprocess.run(
-            [sys.executable, os.path.join("..", "configure.py"), "--enable-optimize"],
-            cwd=build_dir,
-        )
-        if not os.path.isfile(os.path.join(build_dir, ".ambuild2", "vars")):
-            fail(f"configure.py failed in {build_dir}")
-    if subprocess.run(["ambuild"], cwd=build_dir).returncode != 0:
+    if not os.path.isfile(vars_file) or os.path.getmtime(vars_file) < started - 1:
+        fail(f"configure.py failed in {build_dir}")
+    if subprocess.run(["ambuild"], cwd=build_dir, env=env).returncode != 0:
         fail(f"build failed in {build_dir}")
 
 
@@ -137,6 +143,33 @@ def deploy(repo, csgo, reset_configs):
             cfg, os.path.join(csgo, "cfg"), overwrite=reset_configs
         )
         print(f"  cfg: {copied} copied, {kept} kept (--reset-configs overwrites)")
+
+
+def deploy_menus_consumer(repo, csgo):
+    # The test consumer in examples/metamod is never packaged.
+    dll = os.path.join(
+        repo,
+        "build",
+        "examples",
+        "metamod",
+        "cs2menus_consumer.cs2",
+        "windows-x86_64",
+        "cs2menus_consumer.cs2.dll",
+    )
+    if not os.path.isfile(dll):
+        print("  consumer: not built, skipped")
+        return
+    bin_dir = os.path.join(csgo, "addons", "cs2menus_consumer", "bin", "win64")
+    os.makedirs(bin_dir, exist_ok=True)
+    shutil.copy2(dll, os.path.join(bin_dir, "cs2menus_consumer.dll"))
+    with open(
+        os.path.join(csgo, "addons", "metamod", "cs2menus_consumer.vdf"), "w"
+    ) as f:
+        f.write(
+            '"Metamod Plugin"\n{\n\t"alias"\t"cs2menus_consumer"\n'
+            '\t"file"\t"addons/cs2menus_consumer/bin/win64/cs2menus_consumer"\n}\n'
+        )
+    print("  consumer: deployed, !cs2menu in chat")
 
 
 def compile_menus_layout(cs2, repo):
@@ -310,6 +343,8 @@ def launch(cs2, map_name, extra_args):
         args = [
             exe,
             "-insecure",
+            "-nominidump",
+            "+engine_frametime_warnings_enable 0",
             "+sv_cheats true",
             "+kz_ac_autokick 0",
             "+kz_profile_clantag_enabled false",
@@ -393,6 +428,7 @@ def main():
             build(repo)
         deploy(repo, csgo, args.reset_configs)
         if name == "menus":
+            deploy_menus_consumer(repo, csgo)
             compile_menus_layout(cs2, repo)
             disable_menus_mount(csgo)
 
