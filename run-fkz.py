@@ -200,7 +200,7 @@ def compile_menus_layout(cs2, repo):
     os.makedirs(addon, exist_ok=True)
     # The layouts derive from cs2kz's (AGPL-3.0), the license ships with the addon.
     shutil.copy2(
-        os.path.join(repo, "workshop", "LICENSE"), os.path.join(addon, "LICENSE.txt")
+        os.path.join(repo, "workshop", "LICENSE.txt"), os.path.join(addon, "LICENSE.txt")
     )
     result = subprocess.run(
         [compiler, "-nop4", "-f", "-r", "-i", os.path.join(content, "*")],
